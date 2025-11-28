@@ -1,0 +1,84 @@
+{
+  "app": {
+    "name": "ClubCore",
+    "tagline": "AI-Powered Sport Department Management",
+    "description": "Transform trainer feedback into intelligent, evidence-based training recommendations."
+  },
+  "home": {
+    "learnMore": "Learn More",
+    "features": "Features",
+    "sessionsDescription": "Manage training sessions, attendance, and notes in one place.",
+    "insightsDescription": "AI-powered training suggestions based on your notes.",
+    "athletesDescription": "Track progress and manage athlete profiles."
+  },
+  "navigation": {
+    "dashboard": "Dashboard",
+    "athletes": "Athletes",
+    "groups": "Groups",
+    "sessions": "Training",
+    "competitions": "Competitions",
+    "calendar": "Calendar",
+    "insights": "AI Insights",
+    "settings": "Settings"
+  },
+  "actions": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "edit": "Edit",
+    "add": "Add",
+    "create": "Create",
+    "search": "Search",
+    "filter": "Filter",
+    "export": "Export",
+    "import": "Import",
+    "back": "Back",
+    "next": "Next",
+    "previous": "Previous",
+    "confirm": "Confirm",
+    "close": "Close",
+    "loading": "Loading...",
+    "submit": "Submit",
+    "reset": "Reset"
+  },
+  "status": {
+    "active": "Active",
+    "inactive": "Inactive",
+    "pending": "Pending",
+    "suspended": "Suspended"
+  },
+  "time": {
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "tomorrow": "Tomorrow",
+    "thisWeek": "This Week",
+    "lastWeek": "Last Week",
+    "nextWeek": "Next Week",
+    "thisMonth": "This Month"
+  },
+  "auth": {
+    "login": "Log In",
+    "logout": "Log Out",
+    "register": "Register",
+    "forgotPassword": "Forgot Password?",
+    "resetPassword": "Reset Password",
+    "email": "Email",
+    "password": "Password",
+    "confirmPassword": "Confirm Password",
+    "firstName": "First Name",
+    "lastName": "Last Name",
+    "rememberMe": "Remember Me"
+  },
+  "validation": {
+    "required": "This field is required",
+    "email": "Please enter a valid email address",
+    "minLength": "Minimum {min} characters required",
+    "maxLength": "Maximum {max} characters allowed",
+    "passwordMismatch": "Passwords do not match"
+  },
+  "language": {
+    "select": "Select Language",
+    "de": "Deutsch",
+    "en": "English"
+  }
+}

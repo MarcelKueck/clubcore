@@ -1,0 +1,41 @@
+{
+  "errors": {
+    "general": {
+      "unknown": "Ein unbekannter Fehler ist aufgetreten",
+      "network": "Netzwerkfehler. Bitte überprüfen Sie Ihre Internetverbindung.",
+      "server": "Serverfehler. Bitte versuchen Sie es später erneut.",
+      "notFound": "Die angeforderte Ressource wurde nicht gefunden.",
+      "unauthorized": "Sie sind nicht berechtigt, diese Aktion auszuführen.",
+      "forbidden": "Zugriff verweigert.",
+      "validation": "Überprüfen Sie Ihre Eingaben und versuchen Sie es erneut."
+    },
+    "auth": {
+      "invalidCredentials": "Ungültige E-Mail oder Passwort.",
+      "emailExists": "Diese E-Mail-Adresse ist bereits registriert.",
+      "emailNotVerified": "Bitte bestätigen Sie Ihre E-Mail-Adresse.",
+      "accountLocked": "Ihr Konto wurde gesperrt. Bitte kontaktieren Sie den Support.",
+      "sessionExpired": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.",
+      "invalidToken": "Ungültiger oder abgelaufener Token.",
+      "passwordTooWeak": "Das Passwort ist zu schwach. Mindestens 8 Zeichen, eine Zahl und ein Großbuchstabe erforderlich."
+    },
+    "athlete": {
+      "notFound": "Athlet nicht gefunden.",
+      "alreadyInGroup": "Athlet ist bereits in dieser Gruppe.",
+      "federationIdExists": "Diese Verbandsnummer ist bereits vergeben."
+    },
+    "session": {
+      "notFound": "Training nicht gefunden.",
+      "alreadyCancelled": "Das Training wurde bereits abgesagt.",
+      "inPast": "Das Training liegt in der Vergangenheit."
+    },
+    "group": {
+      "notFound": "Gruppe nicht gefunden.",
+      "nameExists": "Eine Gruppe mit diesem Namen existiert bereits.",
+      "maxAthletesReached": "Die maximale Anzahl an Athleten wurde erreicht."
+    },
+    "subscription": {
+      "limitReached": "Sie haben das Limit Ihres Abonnements erreicht.",
+      "upgradeRequired": "Bitte upgraden Sie auf Pro, um diese Funktion zu nutzen."
+    }
+  }
+}

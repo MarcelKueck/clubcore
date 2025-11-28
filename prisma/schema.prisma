@@ -1,0 +1,1023 @@
+// ClubCore - Prisma Schema
+// Sport department management platform
+// See schema.md for complete documentation
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+/// Roles at the club (organization) level - only for consolidated clubs
+enum ClubRole {
+  OWNER // Full access, can delete club, manage billing, add/remove departments
+  ADMIN // Manage all departments, members, settings (but not billing)
+}
+
+/// Roles at the sport department level
+enum DepartmentRole {
+  ADMIN // Full department control, billing (if standalone), invite members
+  TRAINER // Manage athletes, sessions, groups within department
+  ATHLETE // View own data, mark attendance
+  PARENT // View linked athlete data
+}
+
+enum MembershipStatus {
+  PENDING // Invited, not yet accepted
+  ACTIVE // Full access
+  SUSPENDED // Temporarily disabled
+  INACTIVE // Left club, data retained
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  PREFER_NOT_TO_SAY
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  EXCUSED
+  LATE
+}
+
+enum SessionStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum CompetitionType {
+  INDIVIDUAL // Einzelwettkampf
+  TEAM // Mannschaftswettkampf
+  LEAGUE // Ligawettkampf
+  FRIENDLY // Freundschaftswettkampf
+  CHAMPIONSHIP // Meisterschaft
+}
+
+enum DocumentCategory {
+  GENERAL
+  MEDICAL
+  PERMISSION
+  CERTIFICATE
+  CONTRACT
+  OTHER
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  UNPAID
+}
+
+enum SubscriptionPlan {
+  FREE // Free tier (limited features)
+  DEPARTMENT_PRO // Department Pro (€29/month)
+  CLUB_PRO // Club Pro (€79/month, unlimited departments)
+}
+
+enum AnnouncementPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum NotificationType {
+  SESSION_REMINDER
+  SESSION_CANCELLED
+  ANNOUNCEMENT
+  COMPETITION_REMINDER
+  DOCUMENT_SHARED
+  MEMBERSHIP_INVITE
+  TRAINING_SUGGESTION
+}
+
+// ============================================================================
+// CORE MODELS
+// ============================================================================
+
+/// User account - represents a person who can log in
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  emailVerified DateTime?
+  passwordHash  String? // Null for magic-link-only users
+  firstName     String
+  lastName      String
+  avatarUrl     String?
+  phone         String?
+  locale        String    @default("de")
+  timezone      String    @default("Europe/Berlin")
+
+  // Auth
+  lastLoginAt         DateTime?
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+
+  // Settings
+  emailNotifications Boolean @default(true)
+  pushNotifications  Boolean @default(true)
+
+  // Timestamps
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  // Relations
+  memberships           ClubMembership[]
+  departmentMemberships DepartmentMembership[]
+  createdClubs          Club[]                 @relation("ClubCreator")
+  createdDepartments    SportDepartment[]      @relation("DepartmentCreator")
+  sessions              Session[]
+  accounts              Account[]
+  notifications         Notification[]
+
+  @@index([email])
+  @@index([deletedAt])
+}
+
+/// NextAuth.js Account for OAuth providers
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+/// NextAuth.js Session
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// NextAuth.js Verification Token
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ============================================================================
+// CLUB & MEMBERSHIP
+// ============================================================================
+
+/// Sports club - optional container for multiple departments (Club Pro only)
+/// Only created when departments consolidate under a single billing entity
+model Club {
+  id          String  @id @default(cuid())
+  slug        String  @unique // URL-friendly identifier: svesting
+  name        String
+  description String?
+  logoUrl     String?
+
+  // Default locale for new members
+  defaultLocale String @default("de")
+
+  // Contact
+  email   String?
+  phone   String?
+  website String?
+
+  // Address
+  street     String?
+  city       String?
+  postalCode String?
+  country    String  @default("DE")
+
+  // Settings
+  settings Json @default("{}")
+
+  // Timestamps
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  // Creator
+  createdById String
+  createdBy   User   @relation("ClubCreator", fields: [createdById], references: [id])
+
+  // Club-level subscription (for Club Pro)
+  subscription Subscription?
+
+  // Relations
+  memberships   ClubMembership[]
+  departments   SportDepartment[]
+  announcements Announcement[]
+  documents     Document[]
+
+  @@index([slug])
+  @@index([deletedAt])
+}
+
+/// Sport department - the primary tenant entity
+/// Can operate independently (standalone) or under a club (consolidated)
+model SportDepartment {
+  id String @id @default(cuid())
+
+  // Club link - NULL for standalone departments
+  clubId String? // NULL = independent, has value = consolidated under club
+
+  // Identification
+  slug        String  @unique // e.g., "svesting-turnen" (globally unique)
+  name        String // e.g., "SV Esting - Turnabteilung"
+  shortName   String? // e.g., "Turnabteilung" (for display when under club)
+  description String?
+  logoUrl     String?
+
+  // Sport configuration
+  sportId String // "gymnastics", "volleyball", etc.
+
+  // Contact (for standalone departments)
+  email   String?
+  phone   String?
+  website String?
+
+  // Address
+  street     String?
+  city       String?
+  postalCode String?
+  country    String  @default("DE")
+
+  // Settings
+  settings      Json     @default("{}")
+  features      String[] @default([])
+  defaultLocale String   @default("de")
+
+  // Status
+  isActive Boolean @default(true)
+
+  // Timestamps
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  // Creator
+  createdById String
+  createdBy   User   @relation("DepartmentCreator", fields: [createdById], references: [id])
+
+  // Department-level subscription (for standalone departments)
+  subscription Subscription? @relation("DepartmentSubscription")
+
+  // Relations
+  club Club? @relation(fields: [clubId], references: [id], onDelete: SetNull)
+
+  memberships      DepartmentMembership[]
+  trainingGroups   TrainingGroup[]
+  trainingSessions TrainingSession[]
+  competitions     Competition[]
+  waitlistEntries  WaitlistEntry[]
+  announcements    Announcement[]         @relation("DepartmentAnnouncements")
+  documents        Document[]             @relation("DepartmentDocuments")
+
+  @@index([clubId])
+  @@index([sportId])
+  @@index([deletedAt])
+}
+
+/// Links users to clubs with administrative roles
+/// For club-level access (OWNER, ADMIN)
+model ClubMembership {
+  id     String @id @default(cuid())
+  userId String
+  clubId String
+
+  // Club-level roles (OWNER, ADMIN only)
+  roles  ClubRole[]
+  status MembershipStatus @default(PENDING)
+
+  // Invitation
+  invitedAt       DateTime  @default(now())
+  invitedByUserId String?
+  acceptedAt      DateTime?
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clubId])
+  @@index([clubId])
+  @@index([status])
+}
+
+/// Links users to sport departments with sport-specific roles
+/// For department-level access (TRAINER, ATHLETE, PARENT)
+model DepartmentMembership {
+  id           String @id @default(cuid())
+  userId       String
+  departmentId String
+
+  // Sport-specific roles (can have multiple: TRAINER + ATHLETE)
+  roles  DepartmentRole[]
+  status MembershipStatus @default(PENDING)
+
+  // Invitation
+  invitedAt       DateTime  @default(now())
+  invitedByUserId String?
+  acceptedAt      DateTime?
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department SportDepartment @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  // Role-specific profiles (created when role is assigned)
+  athleteProfile AthleteProfile?
+  trainerProfile TrainerProfile?
+
+  @@unique([userId, departmentId])
+  @@index([departmentId])
+  @@index([status])
+}
+
+// ============================================================================
+// PROFILES
+// ============================================================================
+
+/// Athlete-specific profile data
+/// Created when a user has ATHLETE role in a department
+model AthleteProfile {
+  id           String @id @default(cuid())
+  membershipId String @unique // Links to DepartmentMembership
+
+  // Personal
+  dateOfBirth DateTime?
+  gender      Gender?
+
+  // Federation
+  federationId String? // e.g., DTB number (sport-specific)
+
+  // Emergency
+  emergencyContact String?
+  emergencyPhone   String?
+
+  // Medical
+  medicalNotes String?  @db.Text
+  allergies    String[]
+
+  // Parent linking (for minors)
+  parentUserId   String?
+  parentEmail    String? // For inviting parent
+  parentRelation String? // Relation ID: "mother", "father", "guardian", "other"
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  membership DepartmentMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  groupMemberships   GroupMembership[]
+  attendanceRecords  AttendanceRecord[]
+  competitionResults CompetitionResult[]
+  aiInsights         AIInsight[]
+
+  @@index([federationId])
+  @@index([parentUserId])
+}
+
+/// Trainer-specific profile data
+/// Created when a user has TRAINER role in a department
+model TrainerProfile {
+  id           String @id @default(cuid())
+  membershipId String @unique // Links to DepartmentMembership
+
+  // Qualifications
+  qualifications  String[] // ["C-Lizenz", "B-Lizenz"]
+  specializations String[] // Apparatus/skill IDs: ["floor", "vault"]
+
+  // Federation
+  trainerId String? // Federation trainer ID
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  membership DepartmentMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  assignedGroups TrainingGroup[] @relation("GroupTrainers")
+  trainerHours   TrainerHours[]
+  sessionNotes   SessionNote[]
+
+  @@index([trainerId])
+}
+
+// ============================================================================
+// TRAINING GROUPS
+// ============================================================================
+
+/// Training group (e.g., "Wettkampfgruppe 1", "Anfänger")
+model TrainingGroup {
+  id           String  @id @default(cuid())
+  departmentId String
+  name         String
+  description  String?
+  color        String? // For calendar display
+
+  // Category (sport-specific, loaded from config)
+  categoryId String? // e.g., "e-jugend", "d-jugend"
+
+  // Capacity
+  maxAthletes Int?
+
+  // Settings
+  isActive Boolean @default(true)
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  department SportDepartment @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  trainers           TrainerProfile[]    @relation("GroupTrainers")
+  athletes           GroupMembership[]
+  recurringTrainings RecurringTraining[]
+  sessions           TrainingSession[]
+
+  @@unique([departmentId, name])
+  @@index([departmentId])
+  @@index([categoryId])
+}
+
+/// Links athletes to groups
+model GroupMembership {
+  id               String @id @default(cuid())
+  groupId          String
+  athleteProfileId String
+
+  // Membership period
+  joinedAt DateTime  @default(now())
+  leftAt   DateTime?
+
+  // Status
+  isActive  Boolean @default(true)
+  isPrimary Boolean @default(false) // Primary group for athlete
+
+  // Relations
+  group          TrainingGroup  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  athleteProfile AthleteProfile @relation(fields: [athleteProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, athleteProfileId])
+  @@index([athleteProfileId])
+}
+
+// ============================================================================
+// TRAINING SESSIONS
+// ============================================================================
+
+/// Recurring training schedule
+model RecurringTraining {
+  id      String @id @default(cuid())
+  groupId String
+
+  // Schedule
+  dayOfWeek Int // 0 = Sunday, 1 = Monday, etc.
+  startTime String // "18:00" (HH:mm format)
+  endTime   String // "20:00"
+
+  // Location
+  location String?
+
+  // Validity
+  validFrom  DateTime  @default(now())
+  validUntil DateTime?
+
+  // Status
+  isActive Boolean @default(true)
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  group TrainingGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  generatedSessions TrainingSession[]
+
+  @@index([groupId])
+  @@index([dayOfWeek])
+}
+
+/// Individual training session
+model TrainingSession {
+  id           String  @id @default(cuid())
+  departmentId String
+  groupId      String
+  recurringId  String? // If generated from recurring
+
+  // Schedule
+  date      DateTime @db.Date
+  startTime String // "18:00"
+  endTime   String // "20:00"
+
+  // Location
+  location String?
+
+  // Status
+  status SessionStatus @default(SCHEDULED)
+
+  // Cancellation
+  cancelledAt        DateTime?
+  cancellationReason String?
+
+  // Focus/Theme (for AI context)
+  focusAreas     String[] // ["Boden", "Kraft"]
+  plannedContent String?  @db.Text
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  department SportDepartment    @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  group      TrainingGroup      @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  recurring  RecurringTraining? @relation(fields: [recurringId], references: [id])
+
+  attendanceRecords  AttendanceRecord[]
+  sessionNotes       SessionNote[]
+  trainingSuggestion TrainingSuggestion?
+
+  @@index([departmentId])
+  @@index([groupId])
+  @@index([date])
+  @@index([status])
+}
+
+/// Attendance record for a session
+model AttendanceRecord {
+  id               String @id @default(cuid())
+  sessionId        String
+  athleteProfileId String
+
+  // Status
+  status AttendanceStatus @default(ABSENT)
+
+  // Timing
+  arrivedAt DateTime?
+  leftAt    DateTime?
+
+  // Notes
+  excuseReason String?
+  notes        String?
+
+  // Marked by
+  markedByUserId String?
+  markedAt       DateTime @default(now())
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  session        TrainingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  athleteProfile AthleteProfile  @relation(fields: [athleteProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, athleteProfileId])
+  @@index([athleteProfileId])
+  @@index([status])
+}
+
+/// Trainer notes for a session
+model SessionNote {
+  id               String @id @default(cuid())
+  sessionId        String
+  trainerProfileId String
+
+  // Content
+  content String @db.Text
+
+  // Visibility
+  isPrivate Boolean @default(false) // Only visible to trainers
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  session        TrainingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  trainerProfile TrainerProfile  @relation(fields: [trainerProfileId], references: [id])
+
+  // AI processing
+  aiInsights AIInsight[]
+
+  @@index([sessionId])
+  @@index([trainerProfileId])
+}
+
+// ============================================================================
+// AI FEATURES
+// ============================================================================
+
+/// AI-extracted insight from session notes
+model AIInsight {
+  id               String  @id @default(cuid())
+  sessionNoteId    String
+  athleteProfileId String? // Null if group-level insight
+
+  // Content
+  category String  @db.Text // "skill_progress", "struggle", "achievement", "behavior"
+  content  String  @db.Text
+  skillId  String? // Reference to sport skill
+
+  // Confidence
+  confidence Float @default(0.8)
+
+  // Timestamps
+  createdAt DateTime @default(now())
+
+  // Relations
+  sessionNote    SessionNote     @relation(fields: [sessionNoteId], references: [id], onDelete: Cascade)
+  athleteProfile AthleteProfile? @relation(fields: [athleteProfileId], references: [id])
+
+  @@index([sessionNoteId])
+  @@index([athleteProfileId])
+  @@index([category])
+  @@index([skillId])
+}
+
+/// AI-generated training suggestion
+model TrainingSuggestion {
+  id        String @id @default(cuid())
+  sessionId String @unique // One suggestion per session
+
+  // Content (structured JSON)
+  suggestion Json // TrainingSuggestionContent type
+
+  // Generation metadata
+  modelVersion  String // e.g., "claude-3-5-sonnet-20241022"
+  promptVersion String // Version of prompt template used
+  generatedAt   DateTime @default(now())
+
+  // Trainer feedback
+  wasUsed  Boolean?
+  rating   Int? // 1-5
+  feedback String?  @db.Text
+
+  // Relations
+  session TrainingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([generatedAt])
+}
+
+// ============================================================================
+// TRAINER HOURS
+// ============================================================================
+
+/// Trainer time tracking
+model TrainerHours {
+  id               String @id @default(cuid())
+  trainerProfileId String
+
+  // Time
+  date         DateTime @db.Date
+  startTime    String // "18:00"
+  endTime      String // "20:00"
+  breakMinutes Int      @default(0)
+
+  // Type
+  activityType String // "training", "competition", "meeting", "other"
+  description  String?
+
+  // Approval
+  approvedAt       DateTime?
+  approvedByUserId String?
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  trainerProfile TrainerProfile @relation(fields: [trainerProfileId], references: [id], onDelete: Cascade)
+
+  @@index([trainerProfileId])
+  @@index([date])
+}
+
+// ============================================================================
+// COMPETITIONS
+// ============================================================================
+
+/// Competition event
+model Competition {
+  id           String @id @default(cuid())
+  departmentId String
+
+  // Details
+  name        String
+  type        CompetitionType
+  description String?
+
+  // Schedule
+  date      DateTime @db.Date
+  startTime String?
+  endTime   String?
+
+  // Location
+  location String
+  address  String?
+
+  // Registration
+  registrationDeadline DateTime?
+  maxParticipants      Int?
+
+  // External
+  externalUrl String?
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  department SportDepartment @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  results CompetitionResult[]
+
+  @@index([departmentId])
+  @@index([date])
+  @@index([type])
+}
+
+/// Competition result for an athlete
+model CompetitionResult {
+  id               String @id @default(cuid())
+  competitionId    String
+  athleteProfileId String
+
+  // Category
+  categoryId String? // Age/skill category ID
+  apparatus  String? // Apparatus ID: "floor", "beam", "vault", etc.
+
+  // Results
+  score     Float?
+  placement Int?
+
+  // Notes
+  notes String? @db.Text
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  competition    Competition    @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  athleteProfile AthleteProfile @relation(fields: [athleteProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([competitionId, athleteProfileId, apparatus])
+  @@index([athleteProfileId])
+}
+
+// ============================================================================
+// DOCUMENTS
+// ============================================================================
+
+/// Document/file storage
+model Document {
+  id           String  @id @default(cuid())
+  clubId       String
+  departmentId String? // Optional: null = club-wide, set = department-specific
+
+  // File info
+  filename         String
+  originalFilename String
+  mimeType         String
+  sizeBytes        Int
+  storageKey       String // S3/Object storage key
+
+  // Metadata
+  title       String?
+  description String?
+  category    DocumentCategory @default(GENERAL)
+
+  // Access control
+  isPublic     Boolean          @default(false) // All club/department members can view
+  allowedRoles DepartmentRole[] @default([])
+
+  // Uploader
+  uploadedByUserId String
+
+  // Timestamps
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  // Relations
+  club       Club             @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  department SportDepartment? @relation("DepartmentDocuments", fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@index([clubId])
+  @@index([departmentId])
+  @@index([category])
+  @@index([deletedAt])
+}
+
+// ============================================================================
+// ANNOUNCEMENTS
+// ============================================================================
+
+/// Club announcement
+model Announcement {
+  id           String  @id @default(cuid())
+  clubId       String
+  departmentId String? // Optional: null = club-wide, set = department-specific
+
+  // Content
+  title    String
+  content  String               @db.Text
+  priority AnnouncementPriority @default(NORMAL)
+
+  // Targeting
+  targetDepartmentRoles DepartmentRole[] @default([])
+  targetGroupIds        String[]         @default([])
+
+  // Scheduling
+  publishAt DateTime  @default(now())
+  expiresAt DateTime?
+
+  // Status
+  isDraft Boolean @default(false)
+
+  // Author
+  authorUserId String
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  club       Club             @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  department SportDepartment? @relation("DepartmentAnnouncements", fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@index([clubId])
+  @@index([departmentId])
+  @@index([publishAt])
+  @@index([priority])
+}
+
+// ============================================================================
+// NOTIFICATIONS
+// ============================================================================
+
+/// User notification
+model Notification {
+  id     String @id @default(cuid())
+  userId String
+
+  // Content
+  type  NotificationType
+  title String
+  body  String
+
+  // Link
+  actionUrl String?
+
+  // Status
+  readAt DateTime?
+
+  // Timestamps
+  createdAt DateTime @default(now())
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([readAt])
+  @@index([createdAt])
+}
+
+// ============================================================================
+// WAITLIST & TRIALS
+// ============================================================================
+
+/// Waitlist entry for prospective members
+model WaitlistEntry {
+  id           String @id @default(cuid())
+  departmentId String
+
+  // Contact
+  firstName String
+  lastName  String
+  email     String
+  phone     String?
+
+  // Child info (for athlete waitlist)
+  childFirstName   String?
+  childLastName    String?
+  childDateOfBirth DateTime?
+
+  // Interest
+  interestedGroupId String?
+  notes             String? @db.Text
+
+  // Source
+  source String? // "website", "referral", etc.
+
+  // Status
+  status String @default("waiting") // "waiting", "contacted", "trial", "joined", "declined"
+
+  // Trial
+  trialSessionId String?
+  trialDate      DateTime?
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  department SportDepartment @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@index([departmentId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// ============================================================================
+// SUBSCRIPTION & BILLING
+// ============================================================================
+
+/// Subscription - can belong to either a department (standalone) or club (consolidated)
+model Subscription {
+  id String @id @default(cuid())
+
+  // Either clubId OR departmentId is set, not both
+  clubId       String? @unique // For Club Pro subscriptions
+  departmentId String? @unique // For standalone department subscriptions
+
+  // Plan
+  plan SubscriptionPlan @default(FREE)
+
+  // Stripe
+  stripeCustomerId     String? @unique
+  stripeSubscriptionId String? @unique
+  stripePriceId        String?
+
+  // Status
+  status SubscriptionStatus @default(TRIALING)
+
+  // Billing
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  cancelAtPeriodEnd  Boolean   @default(false)
+
+  // Trial
+  trialEndsAt DateTime?
+
+  // Usage limits (for Free tier)
+  maxAthletes        Int @default(50)
+  maxTrainers        Int @default(3)
+  maxGroups          Int @default(5)
+  aiSuggestionsUsed  Int @default(0)
+  aiSuggestionsLimit Int @default(10) // Monthly limit
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations - one of these will be set
+  club       Club?            @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  department SportDepartment? @relation("DepartmentSubscription", fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@index([stripeCustomerId])
+  @@index([status])
+  @@index([plan])
+}

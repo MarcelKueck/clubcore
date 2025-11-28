@@ -1,0 +1,84 @@
+{
+  "app": {
+    "name": "ClubCore",
+    "tagline": "Sport-Abteilungsmanagement mit KI",
+    "description": "Verwandeln Sie Trainer-Feedback in intelligente, evidenzbasierte Trainingsempfehlungen."
+  },
+  "home": {
+    "learnMore": "Mehr erfahren",
+    "features": "Funktionen",
+    "sessionsDescription": "Verwalten Sie Trainingseinheiten, Anwesenheit und Notizen an einem Ort.",
+    "insightsDescription": "KI-gestützte Trainingsvorschläge basierend auf Ihren Notizen.",
+    "athletesDescription": "Verfolgen Sie Fortschritte und verwalten Sie Athletenprofile."
+  },
+  "navigation": {
+    "dashboard": "Dashboard",
+    "athletes": "Athleten",
+    "groups": "Gruppen",
+    "sessions": "Training",
+    "competitions": "Wettkämpfe",
+    "calendar": "Kalender",
+    "insights": "KI-Einblicke",
+    "settings": "Einstellungen"
+  },
+  "actions": {
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "delete": "Löschen",
+    "edit": "Bearbeiten",
+    "add": "Hinzufügen",
+    "create": "Erstellen",
+    "search": "Suchen",
+    "filter": "Filtern",
+    "export": "Exportieren",
+    "import": "Importieren",
+    "back": "Zurück",
+    "next": "Weiter",
+    "previous": "Zurück",
+    "confirm": "Bestätigen",
+    "close": "Schließen",
+    "loading": "Laden...",
+    "submit": "Absenden",
+    "reset": "Zurücksetzen"
+  },
+  "status": {
+    "active": "Aktiv",
+    "inactive": "Inaktiv",
+    "pending": "Ausstehend",
+    "suspended": "Gesperrt"
+  },
+  "time": {
+    "today": "Heute",
+    "yesterday": "Gestern",
+    "tomorrow": "Morgen",
+    "thisWeek": "Diese Woche",
+    "lastWeek": "Letzte Woche",
+    "nextWeek": "Nächste Woche",
+    "thisMonth": "Dieser Monat"
+  },
+  "auth": {
+    "login": "Anmelden",
+    "logout": "Abmelden",
+    "register": "Registrieren",
+    "forgotPassword": "Passwort vergessen?",
+    "resetPassword": "Passwort zurücksetzen",
+    "email": "E-Mail",
+    "password": "Passwort",
+    "confirmPassword": "Passwort bestätigen",
+    "firstName": "Vorname",
+    "lastName": "Nachname",
+    "rememberMe": "Angemeldet bleiben"
+  },
+  "validation": {
+    "required": "Dieses Feld ist erforderlich",
+    "email": "Bitte geben Sie eine gültige E-Mail-Adresse ein",
+    "minLength": "Mindestens {min} Zeichen erforderlich",
+    "maxLength": "Maximal {max} Zeichen erlaubt",
+    "passwordMismatch": "Passwörter stimmen nicht überein"
+  },
+  "language": {
+    "select": "Sprache wählen",
+    "de": "Deutsch",
+    "en": "English"
+  }
+}
